@@ -379,7 +379,8 @@ animated_plot_main <- ggplot(filtered_summary,
 
 renderer <- if (requireNamespace("gifski", quietly = TRUE)) gifski_renderer() else magick_renderer()
 anim_save("figures/suicide_gdp_selected.gif",
-          animate(animated_plot_main, nframes = 69, fps = 5, width = 800, height = 550, renderer = renderer))
+          animate(animated_plot_main, nframes = 69, fps = 5, width = 800, height = 550,
+                  units = "px", res = 96, device = "png", renderer = renderer))
 ```
 
 ![](figures/suicide_gdp_selected.gif)
