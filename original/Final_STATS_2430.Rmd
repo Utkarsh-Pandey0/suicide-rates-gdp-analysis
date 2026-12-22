@@ -1,0 +1,700 @@
+---
+title: "**Socioeconomic Impact on Suicide Rates - A Global Perspective**"
+author: "Utkarsh Pandey"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    theme: paper
+    highlight: textmate
+    toc: true
+    toc_float: true
+    fig_width: 9.67
+    fig_height: 6
+    fig_caption: true
+  pdf_document: default
+  html_notebook: default
+---
+
+```{r setup, include=FALSE}
+library(tidyverse)
+library(here)
+library(skimr)
+library(ggplot2)
+library(dplyr)
+library(readr)
+library(lmtest)
+library(FactoMineR)
+library(factoextra)
+library(gridExtra)
+library(ggrepel)
+```
+
+
+# **Introduction**
+
+
+
+<div style="display: flex;flex-direction: column;align-items: center;background-color: white;padding: 20px;">
+<div style="border: 1px solid white;padding: 10px;width: 80%;"><a href=""><img src="https://magazine.columbia.edu/sites/default/files/2022-08/Feat_suicide_hero.jpg" style="display: block;width: 100%;"></a></div>
+<p style="color: black;margin-top: 10px;font-size: 16px;text-align: center;">Columbia Magazine</p></div>
+
+
+
+
+
+
+Over the past few decades, suicide has emerged as a major public health concern worldwide. Despite growing awareness and the implementation of mental health initiatives, suicide remains one of the leading causes of death globally. With data spanning more than two decades, from 1988 to 2010, this project seeks to understand the complex factors influencing suicide rates, including economic indicators like GDP per capita, as well as demographic variables such as gender and age.
+
+
+One of the central motivations behind this research is the widespread assumption that higher economic prosperity leads to better mental well-being. Gross Domestic Product (GDP) per capita is often used as a proxy for a country's standard of living and quality of life. However, **does a higher GDP truly equate to happier, healthier citizens? Or does it mask underlying social and mental health issues that can lead to increased suicide rates?**
+
+This project was chosen to investigate this very paradox. By analyzing global suicide data alongside GDP statistics, the aim is to **uncover whether economic growth correlates with lower suicide rates—or if the relationship is more nuanced**. Furthermore, the study delves into how suicide rates vary across genders and age groups, offering a more comprehensive view of the populations most affected.
+
+Given the increasing global focus on both economic development and mental health, understanding the intersection of these two critical areas is not just relevant—it’s essential. This project seeks to bring data-driven insight into a conversation that often lacks statistical grounding, with the ultimate goal of informing better public health and policy decisions.
+
+
+
+# **Dataset Description**
+
+We utilized a dataset from [Kaggle](https://www.kaggle.com/datasets/russellyates88/suicide-rates-overview-1985-to-2016), which combines suicide statistics and economic indicators from 1985 to 2016. For this project, we focus on **data from 1988 to 2010**, the years most consistently covered across countries.
+
+### **Key Variables:**
+- `country` – Country name
+- `year` – Observation year
+- `sex` – Gender (male/female)
+- `age` – Age group (e.g., 15-24, 35-54, etc.)
+- `suicides_no` – Number of suicides
+- `population` – Population size
+- `suicides/100k pop` – Suicide rate per 100,000 people
+- `gdp_for_year` – Total GDP ($)
+- `gdp_per_capita` – GDP per person ($)
+- `generation` – Generation group (e.g., Boomers, Gen X)
+
+### **Limitations**
+- **Data Accuracy and Reliability:** Suicide data can be underreported due to social stigma or variations in reporting standards across countries. GDP data might not accurately reflect the actual economic conditions in certain regions, especially in informal sectors.
+
+- **Omitted Variable Bias:** Factors other than GDP, such as cultural norms, access to mental health services, social support systems, and political stability, can significantly influence suicide rates.
+
+- **Ecological Fallacy:** Drawing conclusions about individuals based solely on aggregate country-level data can be misleading.
+
+
+# Data
+```{r}
+data <- read_csv("~/Desktop/STATS 2430 Assignments/master.csv")
+
+colnames(data) <- colnames(data) %>%
+  str_replace_all(" ", "_") %>%
+  str_replace_all("\\$", "") %>%
+  str_replace_all("\\(\\)", "")
+
+str(data)
+summary(data)
+```
+We create a summary table summarizing the main statistics (range, median, etc.) of the key quantitative variables (eg:HDI, Gdp, Suicide rate):
+
+
+# Summary Table 
+```{r}
+data_clean <- data %>%
+  rename(
+    HDI = "HDI_for_year",
+    gdp_pcap = "gdp_per_capita_",
+    suicides_rate = "suicides/100k_pop"
+  ) %>%
+  filter(!is.na(gdp_pcap), !is.na(suicides_rate))
+
+summary_data <- data_clean %>%
+  group_by(country, year) %>%
+  summarise(
+    mean_suicides_per_100k = mean(suicides_rate, na.rm = TRUE),
+    mean_gdp_total = mean(gdp_pcap, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  filter(mean_suicides_per_100k != 0, mean_gdp_total != 0)
+
+write.csv(summary_data, "summary_by_country.csv", row.names = FALSE)
+head(summary_data)
+```
+
+
+# Summaries for analysis
+```{r}
+data_1_filtered <- data_clean %>%
+  filter(!is.na(gdp_pcap), !is.na(suicides_rate))
+
+summary_data <- data_1_filtered %>%
+  group_by(country, year) %>%
+  summarise(
+    mean_suicides_per_100k = mean(suicides_no, na.rm = TRUE),
+    
+    mean_gdp_total = mean(gdp_pcap, na.rm = TRUE),
+
+  )%>%
+  ungroup()
+summary_data$mean_suicides_per_100k <- ceiling(summary_data$mean_suicides_per_100k)
+summary_data <- summary_data %>%
+  filter(mean_suicides_per_100k != 0, mean_gdp_total != 0)
+
+
+write.csv(summary_data, "summary_by_country.csv", row.names = FALSE)
+
+head(summary_data)
+```
+
+## **1. Histogram between ages in 1988 vs 2010**
+
+[Data-visualization-1: Histogram for camparison in suicide rates 1988 vs 2010, Author= Utkarsh]
+```{r}
+
+compare_data <- data_clean %>%
+  filter(year %in% c(1988, 2010)) %>%
+  rename(suicides = suicides_rate) %>%
+  mutate(age = factor(age, levels = c("5-14 years", "15-24 years", "25-34 years",
+                                      "35-54 years", "55-74 years", "75+ years")))
+
+summary_age <- aggregate(suicides ~ age + year, data = compare_data, FUN = mean)
+
+ggplot(summary_age, aes(x = age, y = suicides, fill = factor(year))) +
+  geom_bar(stat = "identity", position = "dodge") +
+  labs(title = "Average Suicide Rates per 100K (1988 vs 2010)",
+       x = "Age Group", y = "Suicides per 100K", fill = "Year") +
+  theme_minimal()
+
+
+```
+
+
+### **Insight**: 
+
+
+### **Overall Decline in Older Age Groups**
+- The **most substantial reductions** in suicide rates occurred in the **55–74 years** and **75+ years** groups.
+- Between **1988 and 2010**, these age groups showed a **consistent downward trend**, suggesting possible improvements in elderly care or social support systems.
+
+### **Stability or Slight Decrease in Younger Age Groups**
+- The **15–24 years** and **25–34 years** age groups had **relatively stable** or only **slightly declining** suicide rates.
+- This suggests that younger adults may not have benefited equally from mental health interventions during this period.
+
+### **Minimal Impact on Children (5–14 Years)**
+- Suicide rates for children remained **very low** across the entire timeline.
+- There was only a **slight increase** by 2010, but the overall incidence stayed **minimal**, likely due to both social and developmental factors.
+
+
+
+
+## **2. Gender difference in the Suicide Rates**
+
+[Data-visualization-2: Line Graph over time between men and women, Author= Utkarsh]
+```{r}
+gender_trends <- aggregate(suicides_no ~ year + sex, data_clean, FUN = mean)
+
+ggplot(gender_trends, aes(x = year, y = suicides_no, color = sex)) +
+  geom_line(size = 1) +
+  geom_point(size = 2) +
+  labs(title = "Trends in Suicide Rates by Gender (1988–2010)",
+       x = "Year", y = "Suicides per 100K", color = "Gender") +
+  theme_minimal()
+
+```
+
+## **Insight**:
+
+
+### **Overall Trend: Males Have Significantly Higher Suicide Rates**
+- Across the entire period, **male suicide rates** were **considerably higher** than those of females.
+- This gender gap was **persistent and consistent** throughout the years studied.
+
+
+### **Male Suicide Rates**
+- **Increased** steadily from the **late 1980s** to the **late 1990s**.
+- **Peaked around 2000**, marking the **highest gender disparity** in suicide rates.
+- **Declined gradually** until approximately **2015**, followed by a **sharp increase**.
+- These fluctuations reflect both **socioeconomic pressures** and possibly shifting mental health support dynamics for men.
+
+
+### **Female Suicide Rates**
+- Remained **relatively low and stable** throughout the entire period.
+- Showed a **slight decrease** from the **late 1980s to 2010**.
+- Experienced a **very minor increase post-2010**, but changes were **minimal** compared to male trends.
+
+
+### **Key Observation**
+- The **largest gender gap** occurred around the **year 2000**.
+- The **post-2010 rise** in **male suicide rates** marks a **critical shift** that could warrant targeted mental health interventions.
+
+
+
+
+## **3. Time Trend (Suicide Rate over Years)**
+[Data-visualization-3: Time Trend (Suicide Rate over Years), Author= Utkarsh]
+```{r}
+
+top_20_countries <- summary_data %>%
+  group_by(country) %>%
+  summarise(avg_suicide_rate = mean(mean_suicides_per_100k, na.rm = TRUE)) %>%
+  slice_max(order_by = avg_suicide_rate, n = 20)
+
+top_20_data <- summary_data %>%
+  filter(country %in% top_20_countries$country)
+
+labels_data <- top_20_data %>%
+  group_by(country) %>%
+  filter(year == max(year)) %>%
+  ungroup()
+
+ggplot(top_20_data, aes(x = year, y = mean_suicides_per_100k, color = country)) +
+  geom_line(alpha = 0.6) +
+  geom_smooth(aes(group = 1), method = "loess", se = FALSE, color = "black", linewidth = 1.2) +
+  geom_text_repel(data = labels_data, aes(label = country), size = 3, show.legend = FALSE) +
+  labs(title = "Top 20 Countries by Suicide Rate (1988–2010)",
+       x = "Year", y = "Suicide Rate per 100K") +
+  theme_minimal()
+
+geom_text_repel(max.overlaps = 20, segment.color = "gray75")
+```
+
+## **Insight**:
+
+
+### **Russian Federation**
+- **Initially high** suicide rates in the late 1980s and early 1990s.
+- **Gradual decrease** over time, suggesting some **success in mitigation efforts** or social change.
+
+### **Japan**
+- Also experienced **high suicide rates**, especially during economic stagnation in the 1990s.
+- However, rates have shown a **consistent downward trend**, likely due to **policy interventions** and **mental health awareness**.
+
+### **United States**
+- Unlike Russia and Japan, the U.S. has seen a **notable increase** in suicide rates over the same period.
+- This rising trend points to **underlying social and mental health issues** that remain unresolved.
+
+### **Other Countries**
+- Most of the other countries in the dataset exhibit:
+  - **Relatively low** suicide rates overall.
+  - **Stable trends** with **minimal fluctuation** from 1988 to 2010.
+
+
+
+## **4.Top 20 countries by GDP per capita in both 1988 and 2010**
+[Data-visualization-4:Top 20 countries by GDP per capita in both 1988 and 2010, Author= Utkarsh]
+```{r}
+gdp_data <- data_clean %>%
+  group_by(country, year) %>%
+  summarise(gdp_pcap = mean(gdp_pcap, na.rm = TRUE), .groups = "drop")
+
+top_gdp_1988 <- gdp_data %>% filter(year == 1988) %>% slice_max(gdp_pcap, n = 20)
+top_gdp_2010 <- gdp_data %>% filter(year == 2010) %>% slice_max(gdp_pcap, n = 20)
+
+plot_1988 <- ggplot(top_gdp_1988, aes(x = reorder(country, gdp_pcap), y = gdp_pcap)) +
+  geom_bar(stat = "identity", fill = "steelblue") +
+  coord_flip() +
+  labs(title = "Top 20 GDP per Capita (1988)", x = "Country", y = "GDP per Capita (USD)") +
+  theme_minimal()
+
+plot_2010 <- ggplot(top_gdp_2010, aes(x = reorder(country, gdp_pcap), y = gdp_pcap)) +
+  geom_bar(stat = "identity", fill = "darkorange") +
+  coord_flip() +
+  labs(title = "Top 20 GDP per Capita (2010)", x = "Country", y = "GDP per Capita (USD)") +
+  theme_minimal()
+
+grid.arrange(plot_1988, plot_2010, ncol = 2)
+
+```
+
+
+## **Insight**:
+
+
+### 1. **Consistent Leaders**
+- **Luxembourg** maintained its position as the **top-ranked country** in both years.
+- This reflects its **continued economic strength and stability**.
+
+
+### 2. **Emerging Economies**
+- **Qatar** and **Singapore** entered the **top rankings by 2010**.
+- Neither country was in the top 20 in 1988, demonstrating **rapid economic growth and development**.
+
+
+### 3. **Declines in Rank**
+- Some countries dropped significantly in ranking:
+  - **Japan** fell from **2nd place in 1988** to a **much lower position** in 2010.
+  - **Iceland** and **Spain** also experienced notable drops.
+- This suggests changes in relative economic performance over time.
+
+
+### 4. **New Entrants**
+- **Qatar**, **Switzerland**, and **Germany** appeared in the **2010 top 20**, but were **absent in 1988**.
+- Indicates **significant economic progress** in those nations.
+
+
+### 5. **Stability of Established Economies**
+- Countries like the **United States**, **Canada**, and several **Western European nations** (e.g., **Sweden**, **Netherlands**, **Austria**) stayed **consistently within the top 20**.
+- Rankings shifted slightly but they remained strong overall.
+
+
+### 6. **Rising Global GDP per Capita**
+- **All countries** showed substantial increases in GDP per capita from **1988 to 2010**.
+- Reflects a **general upward trend in global economic growth**.
+
+
+### 7. **Regional Trends**
+- In **1988**, the list was dominated by **Western European countries** and a few from **North America** and **Asia**.
+- By **2010**, the list included more **resource-rich nations** like **Qatar** and **tech-driven economies** like **Singapore**.
+
+
+
+
+
+
+
+
+
+
+
+#  **Analysis** 
+
+
+
+## **Research Questions**
+
+1. **Primary Question**:Does a high GDP per capita correlate with better living standards, or is it just a myth?
+
+2. **Secondary Question**:How strong is the relationship between GDP per capita and suicide rates? Does a higher GDP lead to lower suicide rates, or is there no correlation? What does the regression analysis reveal?
+
+
+
+## **1. GDP per capita and suicide rates for the top 20 GDP countries in 1988 and 2010.**
+[Data-visualization-5:GDP per capita and suicide rates for the top 20 GDP countries in 1988 and 2010, Author= Utkarsh]
+```{r}
+gdp_suicide_data <- data_clean %>%
+  group_by(country, year) %>%
+  summarise(
+    gdp_pcap = mean(gdp_pcap, na.rm = TRUE),
+    suicide_rate = mean(suicides_no, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+top_20_1988 <- gdp_suicide_data %>% filter(year == 1988) %>% slice_max(gdp_pcap, n = 20)
+top_20_2010 <- gdp_suicide_data %>% filter(year == 2010) %>% slice_max(gdp_pcap, n = 20)
+
+plot_reg_1988 <- ggplot(top_20_1988, aes(x = gdp_pcap, y = suicide_rate)) +
+  geom_point(color = "blue", size = 3) +
+  geom_text_repel(aes(label = country), size = 2) +
+  geom_smooth(method = "lm", se = TRUE, color = "red") +
+  labs(title = "GDP vs Suicide Rate (1988)", x = "GDP per Capita", y = "Suicide Rate") +
+  theme_minimal()
+
+plot_reg_2010 <- ggplot(top_20_2010, aes(x = gdp_pcap, y = suicide_rate)) +
+  geom_point(color = "orange", size = 3) +
+  geom_text_repel(aes(label = country), size = 2) +
+  geom_smooth(method = "lm", se = TRUE, color = "red") +
+  labs(title = "GDP vs Suicide Rate (2010)", x = "GDP per Capita", y = "Suicide Rate") +
+  theme_minimal()
+
+grid.arrange(plot_reg_1988, plot_reg_2010, ncol = 2)
+
+geom_text_repel(max.overlaps = 20, segment.color = "gray75")
+
+
+```
+
+
+## **Insight**:
+
+### 1988: **Slightly Positive Correlation**
+- In **1988**, there appears to be a **slightly positive correlation** between **GDP per capita** and **suicide rate**.
+- Countries such as **the United States** and **Japan** had **both high GDP per capita and relatively high suicide rates**.
+- In contrast, countries like **Spain** and **Singapore** exhibited **lower GDP per capita and lower suicide rates**, contributing to this trend.
+
+
+### 2010: **Shift Toward Negative Correlation**
+- By **2010**, the trend appears to **reverse slightly**, indicating a **slightly negative correlation**.
+- Countries with **higher GDP per capita**, such as **Luxembourg**, **Norway**, and **Switzerland**, tended to have **lower suicide rates**.
+- However, **the United States** and **Japan** remained outliers, maintaining **both high GDP per capita and relatively high suicide rates**.
+
+
+## **2. PCA or MDS for Dimensionality Reduction**
+[Data-visualization-6: PCA or MDS for Dimensionality Reduction, Author= Utkarsh]
+```{r}
+library(FactoMineR)
+library(factoextra)
+library(ggfortify)
+
+pca_data <- summary_data %>%
+  group_by(country) %>%
+  summarise(
+    avg_suicide_rate = mean(mean_suicides_per_100k, na.rm = TRUE),
+    avg_gdp = mean(mean_gdp_total, na.rm = TRUE)
+  ) %>%
+  drop_na()
+
+pca_result <- prcomp(pca_data[, -1], scale. = TRUE)
+summary(pca_result)
+autoplot(pca_result, data = pca_data, colour = 'country', label = FALSE, loadings = FALSE, loadings.label = FALSE) +
+  ggtitle("PCA Visualization of Suicide Rates and GDP by Country") +
+  theme(legend.position = "none")  # Hides the huge legend
+
+autoplot(pca_result, pca_data, colour = 'country', label = FALSE, loadings = FALSE, loadings.label = FALSE) +
+  ggtitle("PCA Visualization of Suicide Rates and GDP by Country")
+
+```
+
+## PCA Component Summary
+
+The Principal Component Analysis (PCA) generated two components:
+
+| Component | Standard Deviation | Proportion of Variance | Cumulative Proportion |
+|-----------|--------------------|-------------------------|------------------------|
+| PC1       | 1.0426             | 54.35%                  | 54.35%                 |
+| PC2       | 0.9555             | 45.65%                  | 100.00%                |
+
+Since there are only two variables (average suicide rate and average GDP), both components together explain all the variability in the data.
+
+- **PC1** captures slightly more variance than PC2, suggesting that it might better reflect the primary variation (possibly dominated by GDP).
+- The PCA visualization helps in identifying country clusters based on these two metrics, revealing patterns or anomalies.
+
+## **Insight**:
+
+- **Most countries** cluster around **moderate GDP per capita** and **moderate suicide rates**, forming a **dense center** in the scatterplot.
+- **Outliers** emerge and draw attention:
+  - **Japan** and **Russia** likely appear in the **top-right or upper sections** due to their **historically high suicide rates**.
+  - **United States** and **Switzerland** likely sit **further to the right**, showing **higher GDP per capita**.
+- These standout points suggest that while many countries follow a general trend, **socioeconomic and cultural differences** can create significant deviations.
+
+
+
+## **3. Map Visualization**
+[Data-visualization-7: Map Visualization, Author= Utkarsh]
+```{r}
+library(ggplot2)
+library(rnaturalearth)
+library(rnaturalearthdata)
+
+world <- ne_countries(scale = "medium", returnclass = "sf")
+
+world_data <- merge(world, pca_data, by.x = "name", by.y = "country")
+
+ggplot(world_data) +
+  geom_sf(aes(fill = avg_suicide_rate)) +
+  scale_fill_viridis_c(option = "plasma") +
+  labs(title = "Average Suicide Rate by Country")
+
+```
+
+
+
+## **Insight**:
+
+### **High Suicide Rates (Yellow/Orange)**  
+- Countries such as **Japan** and several in **Eastern Europe** appear in **yellow or orange**, indicating **higher average suicide rates** over the period.
+
+### **Moderate Suicide Rates (Pink/Red)**  
+- **Central and Western Europe** show **moderate suicide rates**, reflected by shades between **purple and yellow**.  
+- These regions likely hover around the **global median** for suicide rates.
+
+### **Low Suicide Rates (Dark Purple)**  
+- Countries in **Africa**, **South America**, and **parts of Asia** are shown in **dark purple**, suggesting **lower suicide rates** throughout the dataset's timeframe.
+
+
+## **4. Animated Stimulations of Countries** 
+
+[Data-visualization-8: Outlier Animations, Author= Utkarsh]
+```{r animate-suicide-gdp-preview, eval=FALSE}
+library(ggplot2)
+library(dplyr)
+library(gganimate)
+library(gifski)
+library(transformr)
+library(ggrepel)
+
+selected_countries <- c("Japan", "United States", "Republic of Korea", "Russian Federation")
+
+filtered_summary <- summary_data %>%
+  filter(country %in% selected_countries) %>%
+  mutate(
+    gdp_per_capita = round(mean_gdp_total),
+    mean_suicides_per_100k = round(mean_suicides_per_100k, 1)
+  )
+
+animated_plot_main <- ggplot(filtered_summary, aes(
+  x = gdp_per_capita,
+  y = mean_suicides_per_100k,
+  color = country,
+  size = mean_suicides_per_100k
+)) +
+  geom_point(alpha = 0.8) +
+  scale_size(range = c(4, 10)) +
+  labs(
+    title = 'Year: {frame_time}',
+    x = 'GDP per Capita',
+    y = 'Mean Suicides per 100k',
+    size = 'Suicide Rate',
+    color = 'Country'
+  ) +
+  theme_minimal(base_size = 14) +
+  transition_time(year) +
+  ease_aes('linear')
+
+animate(animated_plot_main,
+        fps = 5, duration = 5,
+        width = 800, height = 600,
+        renderer = gifski_renderer("suicide_gdp_selected.gif"))
+```
+
+```{r include-animated-main, echo=FALSE, out.width="100%"}
+knitr::include_graphics("suicide_gdp_selected.gif")
+```
+
+
+## **Insight:**
+
+- Countries like **Japan and South Korea** show noticeable shifts in GDP over the years, which may or may not correlate with significant changes in their suicide rates.
+
+- The **Russian Federation** may show fluctuations reflecting economic and social changes, while the United States remains relatively high in both GDP and suicide rates.
+
+
+### **Streamline movements**
+
+[Data-visualization-9: Streamline Animations, Author= Utkarsh]
+```{r animate-suicide-gdp-preview 1, eval=FALSE}
+filtered_summary_zoom <- summary_data %>%
+  filter(mean_gdp_total < 100000, mean_suicides_per_100k < 60) %>%
+  mutate(
+    gdp_per_capita = round(mean_gdp_total),
+    mean_suicides_per_100k = round(mean_suicides_per_100k, 1)
+  )
+
+animated_plot_zoomed <- ggplot(filtered_summary_zoom, aes(
+  x = gdp_per_capita, 
+  y = mean_suicides_per_100k, 
+  size = mean_suicides_per_100k,
+  color = country)) +
+  geom_point(alpha = 0.7) +
+  ggrepel::geom_text_repel(aes(label = country), size = 3, max.overlaps = 10, box.padding = 0.3) +
+  scale_size(range = c(1.5, 6)) +
+  coord_cartesian(xlim = c(0, 100000), ylim = c(0, 60)) +
+  labs(
+    title = 'Year: {frame_time}',
+    x = 'GDP per Capita',
+    y = 'Mean Suicides per 100k',
+    size = 'Suicide Rate'
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(legend.position = "none") +
+  transition_time(year) +
+  ease_aes('linear')
+
+animate(animated_plot_zoomed,
+        renderer = gifski_renderer("suicide_gdp_trend_labeled.gif"),
+        width = 1000, height = 700,
+        fps = 5, duration = 5)
+```
+
+```{r animated_plot_zoomed, echo=FALSE, out.width="100%"}
+knitr::include_graphics("suicide_gdp_trend_labeled.gif")
+```
+
+## **Insight:**
+#### **Overall Distribution:**
+- In earlier years, the cluster at the lower end of the GDP scale is evident. The majority of countries start with lower GDPs but vary widely in suicide rates. As time progresses, the spread towards higher GDP values becomes apparent, indicating economic growth across the globe.
+#### **Movement Patterns:**
+- Some countries remain relatively stable, suggesting consistent economic and social conditions. Others move significantly, reflecting substantial changes in economic status and/or suicide rates.
+#### **Outliers:**
+- Certain countries consistently appear as outliers, maintaining high suicide rates irrespective of their GDP
+### **European Countries**
+
+#### **Trends**
+- Many **Western European countries (e.g., Germany, France, UK)** tend to move towards **higher GDP values while maintaining relatively moderate suicide rates**. This might indicate a balance between economic prosperity and mental well-being, though there are variations.
+
+- **Eastern European countries (e.g., Russia, Ukraine)** may show more erratic movements, influenced by economic transitions and social factors, sometimes correlating with higher suicide rates.
+
+#### **Specific Examples:**
+- **Luxembourg:** Starts with a high GDP and low suicide rate, often remaining close to the x-axis, which aligns with the ideal developmental model.
+
+- **Iceland:** Tends to exhibit a high GDP with relatively low to moderate suicide rates, positioning it favorably in terms of well-being.
+
+#### **Specific Countries and the Ideal Developmental Model**
+**Luxembourg, Qatar, Iceland, Bahamas, Cyprus:**
+
+- These countries often exemplify the ideal of living close to the x-axis. They generally maintain high GDPs with relatively low suicide rates, indicating a potentially strong alignment between economic prosperity and quality of life.
+
+- A developmental model close to the x-axis implies that as a country’s GDP increases, its suicide rates remain low, suggesting a successful balance between economic development and mental health.
+
+
+## **5. Regression Model Over Time**
+```{r}
+model <- lm(mean_suicides_per_100k ~ mean_gdp_total + year, summary_data)
+summary(model)
+
+```
+
+## **Insight**:
+
+- **GDP increase** is associated with a slight **increase in suicide rates**.
+- **Time (year)** is associated with a **small decrease in suicide rates** over the observed period.
+However, the **model explains very little of the variation** in the data.
+
+- This suggests that **GDP and year alone are insufficient predictors** of suicide rates.  
+
+- There are likely **unmeasured factors**—such as **depression prevalence**, **unemployment**, **access to mental health care**, or **social support systems**—that play a more substantial role. Additionally, **outliers** in the data (e.g., countries with very high or low suicide rates regardless of GDP) may distort linear predictions.
+
+
+
+# **Final Results and Views**
+
+## **1. GDP and Living Standards**
+
+
+### **Primary Research Question:**
+- The results suggest that a higher GDP per capita does not automatically equate to better living standards—at least as measured by mental health outcomes such as suicide rates.
+
+
+### **Evidence from Regression:**
+- The model indicates a statistically significant but very small positive effect of GDP on suicide rates. This means that as GDP increases, suicide rates tend to rise slightly, challenging the assumption that economic prosperity ensures improved quality of life.
+
+
+### **Implication:**
+- The so-called “American Dream” or similar ideals in other high-income nations may not protect against mental health issues. For instance, in the United States, a higher GDP coexists with relatively high suicide rates. This pattern is also noticeable in parts of East Asia and Eastern Europe. Conversely, regions with lower GDP—such as many African and South American countries—often exhibit lower suicide rates, indicating that GDP alone is not a robust proxy for quality of life. **However, certain countries like Luxembourg, Qatar, Iceland, Bahamas, and Cyprus present a contrasting model.**
+
+### **Ideal Developmental Models:**
+- **Countries Near the X-Axis:** Nations that maintain high GDPs with low suicide rates exemplify an ideal developmental model. Luxembourg, Qatar, Iceland, Bahamas, and Cyprus demonstrate that it is possible to achieve economic prosperity without a corresponding increase in mental health issues. Their positions close to the x-axis in the GIFs highlight this balance.
+
+- **European Contrasts:** Western European countries generally balance GDP and suicide rates effectively. In contrast, Eastern European countries face more complex dynamics influenced by economic transitions and social factors, which sometimes correlate with higher suicide rates.
+
+
+
+## **Caveats and Future Directions**
+
+
+### **Data Limitations**
+- The dataset appears to underrepresent developing and underdeveloped countries (for example, India and other similar economies). This limited coverage might skew the overall interpretation, as it excludes a broad spectrum of living standards and mental health conditions that could potentially alter the observed relationships.
+
+### **Recommendation for Further Research**
+- A more extensive analysis including a wider range of countries—particularly those with developing or underdeveloped economies—is necessary. Such research might uncover different dynamics and provide a more complete picture of how economic prosperity relates to quality of life and mental health outcomes.
+
+
+
+# **References**
+
+
+Found the dataset on **Kaggle**. The link to the data set: 
+https://www.kaggle.com/datasets/russellyates88/suicide-rates-overview-1985-to-2016/data
+
+
+
+
+## **The data uses Reference from:**
+
+United Nations Development Program. (2018). Human development index (HDI). Retrieved from http://hdr.undp.org/en/indicators/137506
+
+World Bank. (2018). World development indicators: GDP (current US$) by country:1985 to 2016. Retrieved from http://databank.worldbank.org/data/source/world-development-indicators#
+
+[Szamil]. (2017). Suicide in the Twenty-First Century [dataset]. Retrieved from https://www.kaggle.com/szamil/suicide-in-the-twenty-first-century/notebook
+
+World Health Organization. (2018). Suicide prevention. Retrieved from http://www.who.int/mental_health/suicide-prevention/en/
+
+
+## **Solo Project**
+
+Everything done by me.
+
