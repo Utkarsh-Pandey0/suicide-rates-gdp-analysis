@@ -172,7 +172,7 @@ write_csv(summary_data, "../results/summary_by_country.csv")
 head(summary_data)
 ```
 
-    ## # A tibble: 6 x 6
+    ## # A tibble: 6 × 6
     ##   country  year suicides population suicides_per_100k gdp_pcap
     ##   <chr>   <dbl>    <dbl>      <dbl>             <dbl>    <dbl>
     ## 1 Albania  1988       63    2764300              2.28      769
@@ -524,7 +524,8 @@ animated_plot_main <- ggplot(filtered_summary,
 
 renderer <- if (requireNamespace("gifski", quietly = TRUE)) gifski_renderer() else magick_renderer()
 anim_save("figures/suicide_gdp_selected.gif",
-          animate(animated_plot_main, nframes = 69, fps = 5, width = 800, height = 550, renderer = renderer))
+          animate(animated_plot_main, nframes = 69, fps = 5, width = 800, height = 550,
+                  units = "px", res = 96, device = "png", renderer = renderer))
 ```
 
 ![](figures/suicide_gdp_selected.gif)
@@ -584,11 +585,11 @@ write_csv(results, "../results/regression_results.csv")
 knitr::kable(results)
 ```
 
-| Model                           | Term      | Estimate | 95% CI          | p value |    R² |
-|:--------------------------------|:----------|---------:|:----------------|--------:|------:|
-| 1\. Pooled: per \$10k GDP       | gdp_10k   |     0.37 | \[-0.42, 1.17\] |    0.36 | 0.005 |
-| 2\. Pooled: per 10x GDP         | log10_gdp |     1.21 | \[-1.63, 4.04\] |    0.40 | 0.006 |
-| 3\. Within-country: per 10x GDP | log10_gdp |    -3.46 | \[-7.84, 0.92\] |    0.12 | 0.899 |
+| Model | Term | Estimate | 95% CI | p value | R² |
+|:---|:---|---:|:---|---:|---:|
+| 1\. Pooled: per \$10k GDP | gdp_10k | 0.37 | \[-0.42, 1.17\] | 0.36 | 0.005 |
+| 2\. Pooled: per 10x GDP | log10_gdp | 1.21 | \[-1.63, 4.04\] | 0.40 | 0.006 |
+| 3\. Within-country: per 10x GDP | log10_gdp | -3.46 | \[-7.84, 0.92\] | 0.12 | 0.899 |
 
 ### Insight
 
